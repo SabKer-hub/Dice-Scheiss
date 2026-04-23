@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dice-Scheiss</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f4f0; color: #1a1a1a; min-height: 100vh; }
+  .game-wrap { max-width: 820px; margin: 0 auto; padding-bottom: 3rem; }
+  .header { text-align: center; padding: 1.5rem 1rem 0.5rem; }
+  .tabs { display: flex; border-bottom: 1px solid #ddd; margin: 0.5rem 1rem 0; }
+  .tab { padding: 10px 24px; cursor: pointer; font-size: 14px; color: #888; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.active { color: #1a1a1a; border-bottom: 2px solid #1a1a1a; font-weight: 500; }
+  .panel { display: none; padding: 1rem; }
+  .panel.active { display: block; }
+  .arena { text-align: center; min-height: 140px; padding: 1rem; background: #eeecea; border-radius: 12px; margin-bottom: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  .arena-label { font-size: 13px; color: #666; }
+  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .player-col { border: 1px solid #ddd; border-radius: 12px; padding: 12px; background: #fff; transition: all 0.3s; position: relative; overflow: visible; }
+  .player-col.active-turn { border: 2px solid #185FA5; background: #eaf3ff; }
+  .player-col.active-turn .player-name { color: #0c3d6e; }
+  .player-name-input { width: 100%; border: 1px solid #ccc; border-radius: 8px; padding: 6px 10px; font-size: 15px; font-weight: 500; background: #f5f4f0; color: #1a1a1a; }
+  .player-name { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
+  .player-score-total { font-size: 24px; font-weight: 500; margin: 2px 0 6px; }
+  .round-history { margin-top: 6px; }
+  .round-row { display: flex; align-items: center; gap: 3px; font-size: 11px; color: #888; margin: 3px 0; transition: opacity 0.5s; flex-wrap: nowrap; }
+  .round-row.faded { opacity: 0.35; }
+  .round-row .rd-label { min-width: 42px; font-size: 10px; flex-shrink: 0; }
+
+  .powers { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .power-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 10px; border: 1.5px solid #ddd; background: #fff; cursor: pointer; font-size: 20px; transition: all 0.2s; user-select: none; }
+  .power-btn:hover:not(.used-power) { transform: scale(1.1); }
+  .power-btn:active:not(.used-power) { transform: scale(0.94); }
+  .power-btn.used-power { opacity: 0.45; cursor: default; filter: grayscale(1); position: relative; overflow: hidden; }
+  .power-btn.used-power::after { content:''; position:absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(to bottom right, transparent calc(50% - 1.5px), #555 calc(50% - 1.5px), #555 calc(50% + 1.5px), transparent calc(50% + 1.5px)); pointer-events:none; }
+  .power-btn .plabel { font-size: 8px; color: #888; margin-top: 1px; line-height: 1.1; text-align: center; }
+  .power-btn.golden { border-color: #d4a000; background: #fffbe6; }
+  .power-btn.goggles { border-color: #c06090; background: #fff0f8; }
+  .power-btn.jinx { border-color: #6644cc; background: #f5f0ff; }
+  .power-btn.scramble { border-color: #cc4400; background: #fff4ee; }
+
+  .trash-bubble { position: absolute; top: -36px; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; font-size: 11px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; z-index: 50; pointer-events: none; animation: bubblePop 0.3s ease-out; }
+  .trash-bubble::after { content:''; position:absolute; bottom:-6px; left:50%; transform:translateX(-50%); border:6px solid transparent; border-top-color:#1a1a1a; border-bottom:none; }
+  @keyframes bubblePop { 0%{opacity:0;transform:translateX(-50%) scale(0.6)} 100%{opacity:1;transform:translateX(-50%) scale(1)} }
+
+  .die { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 12px; font-size: 26px; cursor: pointer; user-select: none; transition: transform 0.1s; font-weight: 500; }
+  .die:hover { transform: scale(1.08); }
+  .die:active { transform: scale(0.95); }
+  .die.rolling { animation: roll 0.4s ease-out; }
+  .die.drumrolling { animation: drumroll 0.13s ease-in-out infinite; }
+  .die.big { width: 82px; height: 82px; font-size: 38px; border-radius: 16px; }
+  .die.small { width: 26px; height: 26px; font-size: 11px; border-radius: 4px; }
+  .die-red { background: #E24B4A; color: white; box-shadow: 0 2px 8px rgba(226,75,74,0.35); }
+  .die-blue { background: #185FA5; color: white; box-shadow: 0 2px 8px rgba(24,95,165,0.3); }
+  .die-green { background: #3B6D11; color: white; box-shadow: 0 2px 8px rgba(59,109,17,0.3); }
+  .die-blue.used { opacity: 0.3; cursor: default; }
+  .die-blue.selectable { box-shadow: 0 0 0 3px #378ADD, 0 2px 8px rgba(24,95,165,0.3); cursor: pointer; }
+  .die.unrolled { font-size: 22px; }
+  .die.big.unrolled { font-size: 28px; }
+  .die.peeked { box-shadow: 0 0 0 3px #ff69b4, 0 0 14px rgba(255,105,180,0.5) !important; cursor: pointer; }
+
+  @keyframes roll { 0%{transform:rotate(0deg) scale(1)} 20%{transform:rotate(-18deg) scale(1.12)} 45%{transform:rotate(12deg) scale(0.93)} 70%{transform:rotate(-7deg) scale(1.06)} 100%{transform:rotate(0deg) scale(1)} }
+  @keyframes drumroll { 0%{transform:rotate(-9deg) scale(1.06)} 50%{transform:rotate(9deg) scale(0.96)} 100%{transform:rotate(-9deg) scale(1.06)} }
+
+  .blue-dice-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 999; background: rgba(0,0,0,0.28); }
+  .overlay-text { font-size: 24px; font-weight: 500; text-align: center; padding: 28px 36px; border-radius: 16px; background: #fff; border: 1px solid #ddd; color: #1a1a1a; animation: popIn 0.4s ease-out; max-width: 86%; line-height: 1.45; }
+  .overlay-text.fire { background: #E24B4A; color: white; border-color: #993C1D; }
+  .overlay-text.jinx-skin { background: #6644cc; color: white; border-color: #3322aa; }
+  .overlay-text.scramble-skin { background: #cc4400; color: white; border-color: #993300; }
+  @keyframes popIn { 0%{transform:scale(0.4);opacity:0} 65%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+
+  .setup-area { max-width: 400px; margin: 2rem auto; text-align: center; }
+  .setup-area h3 { font-size: 18px; font-weight: 500; margin-bottom: 1rem; }
+  .setup-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1rem; }
+  .start-btn { padding: 10px 28px; border-radius: 8px; border: 1px solid #ccc; background: #eeecea; cursor: pointer; font-size: 15px; color: #1a1a1a; }
+  .start-btn:hover { background: #e0dedd; }
+  .play-again-btn { display: block; margin: 2rem auto 0; padding: 12px 36px; border-radius: 8px; border: 2px solid #E24B4A; background: #fff5f5; color: #A32D2D; cursor: pointer; font-size: 16px; font-weight: 500; }
+  .lb-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .lb-table th { text-align: left; padding: 8px 12px; font-weight: 500; border-bottom: 1px solid #ddd; font-size: 12px; color: #888; }
+  .lb-table td { padding: 8px 12px; border-bottom: 1px solid #eee; }
+  .lb-empty { text-align: center; padding: 2rem; color: #888; font-size: 14px; }
+  .lb-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  .clear-btn { font-size: 12px; color: #888; border: 1px solid #ddd; background: none; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .clear-btn:hover { color: #A32D2D; border-color: #E24B4A; }
+  .rules-content { max-width: 520px; font-size: 14px; line-height: 1.7; color: #555; }
+  .rules-content h3 { font-size: 16px; font-weight: 500; color: #1a1a1a; margin: 1rem 0 0.4rem; }
+  .rules-dice-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .status-msg { font-size: 13px; color: #888; margin-top: 4px; min-height: 20px; }
+  .round-banner { font-size: 15px; font-weight: 500; text-align: center; padding: 6px; }
+  .score-count { display: inline-block; }
+  @keyframes scoreBump { 0%{transform:scale(1)} 50%{transform:scale(1.3)} 100%{transform:scale(1)} }
+  .score-count.bump { animation: scoreBump 0.12s ease-out; }
+  .drumroll-label { color: #E24B4A; font-weight: 500; animation: dpulse 0.45s ease-in-out infinite alternate; }
+  @keyframes dpulse { 0%{opacity:0.5} 100%{opacity:1} }
+
+  /* TIMER */
+  .timer-box { display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;border:1px solid #ccc;border-radius:10px;padding:8px 18px; }
+  .timer-label { font-size:12px;font-weight:500;color:#555; }
+  .timer-track { width:120px;height:7px;background:#e0e0e0;border-radius:4px;overflow:hidden; }
+  .timer-fill { height:100%;width:100%;border-radius:4px;background:#185FA5;transition:width 0.08s linear,background 0.4s; }
+  .timer-num { font-size:22px;font-weight:500;color:#185FA5;min-width:28px;text-align:center;transition:color 0.4s; }
+  .power-btn.glowing { animation: goldenGlow 0.55s ease-in-out infinite alternate; cursor:pointer!important;opacity:1!important;filter:none!important; }
+  .power-btn.jinx.glowing { animation: jinxGlow 0.55s ease-in-out infinite alternate; }
+  .power-btn.scramble.glowing { animation: scrambleGlow 0.55s ease-in-out infinite alternate; }
+  @keyframes goldenGlow { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(212,160,0,0.5)} 100%{transform:scale(1.13);box-shadow:0 0 10px 5px rgba(212,160,0,0.45)} }
+  @keyframes jinxGlow { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(102,68,204,0.5)} 100%{transform:scale(1.13);box-shadow:0 0 10px 5px rgba(102,68,204,0.45)} }
+  @keyframes scrambleGlow { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(204,68,0,0.5)} 100%{transform:scale(1.13);box-shadow:0 0 10px 5px rgba(204,68,0,0.45)} }
+
+  @media (prefers-color-scheme: dark) {
+    body { background: #1a1a1a; color: #f0efeb; }
+    .player-col { background: #242424; border-color: #333; }
+    .player-col.active-turn { background: #0c1e30; border-color: #185FA5; }
+    .player-col.active-turn .player-name { color: #85b7eb; }
+    .arena { background: #242424; }
+    .tab.active { color: #f0efeb; border-bottom-color: #f0efeb; }
+    .tab { color: #888; } .tabs { border-color: #333; }
+    .player-name-input { background: #2a2a2a; color: #f0efeb; border-color: #444; }
+    .start-btn { background: #2a2a2a; color: #f0efeb; border-color: #444; }
+    .start-btn:hover { background: #333; }
+    .overlay-text { background: #242424; color: #f0efeb; border-color: #444; }
+    .overlay-text.fire { background: #E24B4A; color: white; }
+    .overlay-text.jinx-skin { background: #6644cc; color: white; }
+    .overlay-text.scramble-skin { background: #cc4400; color: white; }
+    .play-again-btn { background: #3a1010; }
+    .lb-table th { border-color: #333; color: #888; } .lb-table td { border-color: #2a2a2a; }
+    .clear-btn { border-color: #333; color: #888; }
+    .rules-content { color: #aaa; } .rules-content h3 { color: #f0efeb; }
+    .power-btn { background: #2a2a2a; border-color: #444; }
+    .power-btn.golden { background: #2a2500; border-color: #d4a000; }
+    .power-btn.goggles { background: #2a1020; border-color: #c06090; }
+    .power-btn.jinx { background: #1a1030; border-color: #6644cc; }
+    .power-btn.scramble { background: #2a1000; border-color: #cc4400; }
+    .trash-bubble { background: #f0efeb; color: #1a1a1a; }
+    .trash-bubble::after { border-top-color: #f0efeb; }
+  }
+</style>
+</head>
+<body>
+<div class="game-wrap">
+  <div class="header">
+    <div style="display:flex;align-items:center;justify-content:center;gap:12px;">
+      <span style="font-size:28px;color:#E24B4A;">&#9856;</span>
+      <span style="font-size:28px;font-weight:500;letter-spacing:1px;">Dice-Scheiss</span>
+      <span style="font-size:28px;color:#185FA5;">&#9861;</span>
+    </div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('play',this)">Play</div>
+    <div class="tab" onclick="switchTab('rules',this)">Game Rules</div>
+    <div class="tab" onclick="switchTab('leaderboard',this)">Leaderboard</div>
+  </div>
+
+  <div id="tab-play" class="panel active">
+    <div id="setup-screen" class="setup-area">
+      <h3>Enter player names</h3>
+      <div class="setup-inputs">
+        <input class="player-name-input" id="p1-name-input" placeholder="Player 1" maxlength="16"/>
+        <input class="player-name-input" id="p2-name-input" placeholder="Player 2" maxlength="16"/>
+      </div>
+      <button class="start-btn" onclick="startSetup()">2 players &#9654;</button>
+      <div style="margin-top:10px;">
+        <button class="start-btn" style="font-size:13px;color:#888;border-color:#ddd;" onclick="startSoloSetup()">I have no friends to play with — I'm a loser but would still like to play</button>
+      </div>
+      <div id="solo-setup" style="display:none;margin-top:1rem;">
+        <input class="player-name-input" id="solo-name-input" placeholder="Your name" maxlength="16" style="max-width:200px;"/>
+        <div style="margin-top:10px;">
+          <button class="start-btn" onclick="startSolo()">Face the Dice Demon</button>
+        </div>
+      </div>
+    </div>
+    <div id="game-screen" style="display:none;">
+      <div class="round-banner" id="round-banner"></div>
+      <div class="arena">
+        <div class="arena-label" id="arena-label">Click the dice to roll</div>
+        <div id="arena-dice"></div>
+        <div id="timer-slot"></div>
+        <div class="status-msg" id="status-msg"></div>
+      </div>
+      <div class="players">
+        <div class="player-col" id="col-0">
+          <div class="player-name" id="name-0">Player 1</div>
+          <div style="font-size:12px;color:#888;">Total score</div>
+          <div class="player-score-total"><span class="score-count" id="total-0">0</span></div>
+          <div class="powers">
+            <div class="power-btn golden" id="pw-reroll-0" onclick="useReroll(0)" title="Golden Reroll">
+              <span>🎲</span><span class="plabel" style="color:#b8860b;">✨reroll</span>
+            </div>
+            <div class="power-btn goggles" id="pw-goggles-0" onclick="useGoggles(0)" title="Future Goggles — peek one dice">
+              <span>🥽</span><span class="plabel" style="color:#c06090;">peek</span>
+            </div>
+            <div class="power-btn jinx" id="pw-jinx-0" onclick="useJinx(0)" title="The Jinx — force opponent reroll">
+              <span>🧿</span><span class="plabel" style="color:#6644cc;">jinx</span>
+            </div>
+            <div class="power-btn scramble" id="pw-scramble-0" onclick="useScramble(0)" title="The Scramble — scramble opponent dice">
+              <span>🌀</span><span class="plabel" style="color:#cc4400;">scramble</span>
+            </div>
+          </div>
+          <div class="round-history" id="history-0"></div>
+        </div>
+        <div class="player-col" id="col-1">
+          <div class="player-name" id="name-1">Player 2</div>
+          <div style="font-size:12px;color:#888;">Total score</div>
+          <div class="player-score-total"><span class="score-count" id="total-1">0</span></div>
+          <div class="powers">
+            <div class="power-btn golden" id="pw-reroll-1" onclick="useReroll(1)" title="Golden Reroll">
+              <span>🎲</span><span class="plabel" style="color:#b8860b;">✨reroll</span>
+            </div>
+            <div class="power-btn goggles" id="pw-goggles-1" onclick="useGoggles(1)" title="Future Goggles — peek one dice">
+              <span>🥽</span><span class="plabel" style="color:#c06090;">peek</span>
+            </div>
+            <div class="power-btn jinx" id="pw-jinx-1" onclick="useJinx(1)" title="The Jinx — force opponent reroll">
+              <span>🧿</span><span class="plabel" style="color:#6644cc;">jinx</span>
+            </div>
+            <div class="power-btn scramble" id="pw-scramble-1" onclick="useScramble(1)" title="The Scramble — scramble opponent dice">
+              <span>🌀</span><span class="plabel" style="color:#cc4400;">scramble</span>
+            </div>
+          </div>
+          <div class="round-history" id="history-1"></div>
+        </div>
+      </div>
+      <button class="play-again-btn" id="play-again-btn" style="display:none;" onclick="resetGame()">Play Again</button>
+    </div>
+  </div>
+
+  <div id="tab-rules" class="panel">
+    <div class="rules-content">
+      <h3>What you need</h3>
+      <p>7 dice: 1 red master dice and 6 blue dice. 2 players. 3 rounds.</p>
+      <h3>Starting the game</h3>
+      <p>Both players roll the <span style="color:#3B6D11;font-weight:500;">green dice</span>. Whoever scores higher goes first. Ties are rerolled.</p>
+      <h3>Each round</h3>
+      <p>The active player clicks the <span style="color:#E24B4A;font-weight:500;">red master dice</span>. That number decides how many blue dice they may roll. Then pick which blue dice to roll — their total is the round score.</p>
+      <h3>Power-ups — once per game each</h3>
+      <p><strong>🎲✨ Golden Reroll</strong> — Unhappy with your master dice result? Reroll it and take the new number.</p>
+      <p style="margin-top:5px;"><strong>🥽 Future Goggles</strong> — Peek at one unrolled blue dice to see its value before deciding whether to pick it.</p>
+      <p style="margin-top:5px;"><strong>🧿 The Jinx</strong> — Activate on your opponent's turn after they roll the master dice. Forces them to reroll it and accept the new result.</p>
+      <p style="margin-top:5px;"><strong>🌀 The Scramble</strong> — Activate on your opponent's turn after they've rolled at least one blue dice. All their rolled dice get new random values.</p>
+      <h3>Winning</h3>
+      <p>After 3 rounds, whoever has the highest total score wins the Dice-Scheiss Supergame!</p>
+      <div class="rules-dice-row" style="margin-top:1rem;">
+        <div class="die die-red small">&#9856;</div><span style="font-size:13px;">Master dice — decides how many blue dice you roll</span>
+      </div>
+      <div class="rules-dice-row">
+        <div class="die die-blue small">&#9861;</div><span style="font-size:13px;">Blue dice — click to roll, scores are totalled</span>
+      </div>
+      <div class="rules-dice-row">
+        <div class="die die-green small">&#9856;</div><span style="font-size:13px;">Green dice — decides who goes first</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-leaderboard" class="panel">
+    <div class="lb-header">
+      <span style="font-size:14px;font-weight:500;">All-time results</span>
+      <button class="clear-btn" onclick="clearLeaderboard()">Clear all</button>
+    </div>
+    <div id="lb-content"></div>
+  </div>
+</div>
+
+<div id="overlay" style="display:none;" class="overlay">
+  <div class="overlay-text" id="overlay-text"></div>
+</div>
+
+<script>
+const FACES=['&#9856;','&#9857;','&#9858;','&#9859;','&#9860;','&#9861;'];
+const TOTAL_ROUNDS=3;
+const STORAGE_KEY='dicescheiss-leaderboard';
+const ROUND_TAUNTS=[
+  w=>`${w} dominates Round 1!`,
+  w=>`${w} is the Dice Queen of Round 2!`,
+  w=>`Round 3 bows down to ${w}!`,
+  w=>`${w} obliterates Round 4!`,
+  w=>`${w} seals Round 5 with a kiss!`,
+];
+const TRASH_HIGH=["lucky roll 👀","oof, that's scary 😬","call the dice police 🚨","absolutely unhinged 🎲","someone stop them!"];
+const TRASH_LOW=["lol 😂","even my grandma rolls higher","yikes…","is that it? 😴","a moment of silence 🕯️"];
+const INSULTS=[
+  (w,l,d)=>`${l} lost by ${d} points. Honestly ${l}, that's just tragic.`,
+  (w,l,d)=>`${w} wins. ${l} tried their best. Unfortunately their best is ${d} points worse than ${w}'s worst.`,
+  (w,l,d)=>`${d} points behind. ${l} should perhaps consider a different hobby.`,
+  (w,l,d)=>`The gap was ${d} points. That's not a loss, ${l}. That's an event.`,
+  (w,l,d)=>`${l} scored ${d} fewer points than ${w}. In dice. The game of pure luck. Impressive failure, ${l}.`,
+];
+
+let leaderboard=[];
+let state={};
+let audioCtx=null;
+let trashTimer=null;
+
+function loadLeaderboard(){try{const d=localStorage.getItem(STORAGE_KEY);if(d)leaderboard=JSON.parse(d);}catch(e){}}
+function persistLeaderboard(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(leaderboard));}catch(e){}}
+function clearLeaderboard(){if(!confirm('Clear all leaderboard entries?'))return;leaderboard=[];try{localStorage.removeItem(STORAGE_KEY);}catch(e){}renderLeaderboard();}
+
+function getCtx(){if(!audioCtx){try{audioCtx=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}return audioCtx;}
+function playTone(f,t,dur,vol=0.3,delay=0){const c=getCtx();if(!c)return;const o=c.createOscillator();const g=c.createGain();o.connect(g);g.connect(c.destination);o.type=t;o.frequency.value=f;const s=c.currentTime+delay;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(vol,s+0.01);g.gain.exponentialRampToValueAtTime(0.0001,s+dur);o.start(s);o.stop(s+dur+0.05);}
+function playNoise(dur,vol=0.15,delay=0){const c=getCtx();if(!c)return;const buf=c.createBuffer(1,c.sampleRate*dur,c.sampleRate);const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1);const src=c.createBufferSource();const g=c.createGain();const fl=c.createBiquadFilter();fl.type='bandpass';fl.frequency.value=800;fl.Q.value=0.5;src.buffer=buf;src.connect(fl);fl.connect(g);g.connect(c.destination);const s=c.currentTime+delay;g.gain.setValueAtTime(vol,s);g.gain.exponentialRampToValueAtTime(0.0001,s+dur);src.start(s);src.stop(s+dur+0.05);}
+function sndRoll(){for(let i=0;i<6;i++){playNoise(0.06,0.2,i*0.055);playTone(200+Math.random()*400,'square',0.04,0.1,i*0.055);}}
+function sndDrumroll(){for(let i=0;i<20;i++){const delay=i*0.088;playNoise(0.07,0.14+i*0.007,delay);playTone(100+i*5,'square',0.055,0.07,delay);}}
+function sndCoin(){playTone(1200,'sine',0.08,0.2);playTone(1500,'sine',0.06,0.15,0.06);}
+function sndScore(){playTone(880,'sine',0.07,0.18);}
+function sndRoundWin(){[523,659,784,1047].forEach((f,i)=>playTone(f,'triangle',0.25,0.28,i*0.12));}
+function sndFinalWin(){const ff=[523,523,523,415,523,0,659,0,523,415,523],dd=[0.15,0.15,0.15,0.12,0.4,0.1,0.4,0.1,0.15,0.12,0.5];let t=0;ff.forEach((f,i)=>{if(f>0)playTone(f,'triangle',dd[i],0.35,t);t+=dd[i]+0.02;});setTimeout(()=>{[[261,329,392],[294,370,440],[349,440,523]].forEach((ch,ci)=>ch.forEach(f=>playTone(f,'sine',0.4,0.2,ci*0.5)));},1200);}
+function sndDraw(){playTone(392,'sawtooth',0.3,0.2);playTone(370,'sawtooth',0.3,0.2,0.15);playTone(349,'sawtooth',0.4,0.2,0.3);}
+function sndStart(){playTone(440,'sine',0.1,0.25);playTone(550,'sine',0.1,0.25,0.1);playTone(660,'sine',0.15,0.25,0.2);}
+function sndTie(){playTone(300,'sawtooth',0.15,0.3);playTone(280,'sawtooth',0.15,0.3,0.18);}
+function sndJinx(){playTone(200,'sawtooth',0.08,0.3);playTone(150,'sawtooth',0.12,0.3,0.1);playTone(100,'sawtooth',0.2,0.3,0.22);}
+function sndScramble(){for(let i=0;i<8;i++){playNoise(0.08,0.25,i*0.07);playTone(300+Math.random()*500,'sawtooth',0.06,0.15,i*0.07);}}
+function sndPeek(){playTone(800,'sine',0.06,0.2);playTone(1200,'sine',0.1,0.2,0.07);playTone(1600,'sine',0.08,0.15,0.14);}
+function sndGolden(){playTone(1047,'sine',0.12,0.3);playTone(880,'sine',0.12,0.25,0.1);playTone(1047,'sine',0.2,0.3,0.22);}
+
+async function animateScoreCount(id,from,to){
+  const el=document.getElementById(id);if(!el)return;
+  const diff=to-from;if(diff<=0){el.textContent=to;return;}
+  const steps=Math.min(diff,20);const step=diff/steps;
+  for(let i=1;i<=steps;i++){await sleep(60);el.textContent=Math.round(from+step*i);el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');sndScore();}
+  el.textContent=to;
+}
+
+function switchTab(t,el){document.querySelectorAll('.tab').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.panel').forEach(e=>e.classList.remove('active'));el.classList.add('active');document.getElementById('tab-'+t).classList.add('active');if(t==='leaderboard')renderLeaderboard();}
+function rollDie(){return Math.floor(Math.random()*6)+1;}
+function faceHTML(v){return FACES[v-1];}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function rnd(arr){return arr[Math.floor(Math.random()*arr.length)];}
+
+function showOverlay(text,duration=2200,skin=''){
+  return new Promise(res=>{
+    const ov=document.getElementById('overlay'),ot=document.getElementById('overlay-text');
+    ot.innerHTML=text;ot.className='overlay-text'+(skin?' '+skin:'');ov.style.display='flex';
+    setTimeout(()=>{ov.style.display='none';res();},duration);
+  });
+}
+
+function animateDie(el,finalVal,cb){
+  el.classList.add('rolling');el.classList.remove('unrolled','peeked');sndRoll();
+  let n=0;const iv=setInterval(()=>{el.innerHTML=faceHTML(Math.floor(Math.random()*6)+1);n++;if(n>=10){clearInterval(iv);el.innerHTML=faceHTML(finalVal);el.classList.remove('rolling');if(cb)cb();}},45);
+}
+function makeUnrolledDie(cls,big=true){const d=document.createElement('div');d.className=`die ${cls}${big?' big':''} unrolled`;d.innerHTML='?';return d;}
+
+function maybeTrash(p,val){
+  if(Math.random()>0.35) return;
+  const msg=val>=5?rnd(TRASH_HIGH):val<=2?rnd(TRASH_LOW):null;
+  if(!msg) return;
+  const opp=1-p;
+  const col=document.getElementById(`col-${opp}`);
+  const old=col.querySelector('.trash-bubble');if(old)old.remove();
+  const b=document.createElement('div');b.className='trash-bubble';b.textContent=msg;
+  col.appendChild(b);
+  if(trashTimer)clearTimeout(trashTimer);
+  trashTimer=setTimeout(()=>b.remove(),2800);
+}
+
+function initPowers(){
+  state.pw=[{reroll:true,goggles:true,jinx:true,scramble:true},{reroll:true,goggles:true,jinx:true,scramble:true}];
+  refreshPowers();
+}
+
+function refreshPowers(){
+  for(let p=0;p<2;p++){
+    const pw=state.pw[p];
+    const myTurn=state.activePlayer===p;
+    const theirTurn=!myTurn;
+    const phase=state.turnPhase;
+    // In solo mode: human buttons only active on human's turn, demon buttons only active on demon's turn
+    const humanP=state.solo&&isHuman(p);
+    const demonP=state.solo&&isDemon(p);
+    const humanActive=state.solo?isHuman(state.activePlayer):true;
+    const demonActive=state.solo?isDemon(state.activePlayer):true;
+    // reroll: only MY turn, and in solo mode only if I'm the active species
+    const canReroll=myTurn&&phase==='rerollTimer'&&pw.reroll&&(!state.solo||(humanP&&humanActive)||(demonP&&demonActive));
+    // goggles: MY turn, blue phase, and human only (demon handles via code)
+    const canGoggles=myTurn&&phase==='rollBlue'&&pw.goggles&&!state.peeking&&(!state.solo||humanP);
+    // jinx: THEIR turn, and in solo mode human can jinx demon but demon can't jinx itself
+    const canJinx=theirTurn&&phase==='jinxTimer'&&pw.jinx&&(!state.solo||humanP);
+    // scramble: THEIR turn, and in solo mode human can scramble demon but demon can't scramble itself
+    const canScramble=theirTurn&&phase==='scrambleTimer'&&pw.scramble&&(!state.solo||humanP);
+    setBtn(`pw-reroll-${p}`,pw.reroll,canReroll);
+    setBtn(`pw-goggles-${p}`,pw.goggles,canGoggles);
+    setBtn(`pw-jinx-${p}`,pw.jinx,canJinx);
+    setBtn(`pw-scramble-${p}`,pw.scramble,canScramble);
+  }
+}
+
+function setBtn(id,hasIt,canUse){
+  const el=document.getElementById(id);if(!el)return;
+  el.classList.remove('used-power','disabled-power','glowing');
+  if(!hasIt){el.classList.add('used-power');}
+  // canUse controls glowing only — handled separately via setGlow in runTimerFor
+}
+
+async function useReroll(p, internal=false){
+  if(state.activePlayer!==p||state.turnPhase!=='rerollTimer'||!state.pw[p].reroll)return;
+  if(state.solo&&isDemon(p)&&!internal)return;
+  state.pw[p].reroll=false;
+  state.turnPhase='rerolling';
+  hideTimer();setGlow([`pw-reroll-${p}`],false);
+  refreshPowers();
+  sndGolden();
+  await showOverlay(`Golden Reroll! ${state.names[p]}, click the red master dice to reroll!`,2400);
+  const a=document.getElementById('arena-dice');
+  const d=makeUnrolledDie('die-red');d.id='master-die-el';
+  a.innerHTML='';a.appendChild(d);
+  document.getElementById('arena-label').textContent=isDemon(p)?'Dice Demon rerolling...':`${state.names[p]}, click the red dice to reroll!`;
+  document.getElementById('status-msg').textContent='';
+  if(isDemon(p)){
+    await sleep(900);
+    await doMasterRoll(d, true);
+  } else {
+    // Human must click — doMasterRollReroll handles jinxTimerPhase after click
+    d.onclick=()=>doMasterRollReroll(d,p);
+  }
+}
+
+async function doMasterRollReroll(el,p){
+  el.onclick=null;
+  const val=rollDie();state.masterVal=val;state.allowed=val;
+  await new Promise(r=>animateDie(el,val,r));sndCoin();
+  document.getElementById('status-msg').textContent=`Rerolled to ${val}!`;
+  document.getElementById('arena-label').textContent=`${state.names[p]} rerolled to ${val}!`;
+  if(state.rerollResolve){state.rerollResolve();state.rerollResolve=null;}
+  await jinxTimerPhase();
+}
+
+async function useGoggles(p){
+  if(state.activePlayer!==p||state.turnPhase!=='rollBlue'||!state.pw[p].goggles||state.peeking)return;
+  state.pw[p].goggles=false;state.peeking=true;sndPeek();
+  setGlow([`pw-goggles-${p}`],false);
+  document.getElementById('status-msg').textContent='Future Goggles! Click one unrolled dice to secretly peek...';
+  refreshPowers();
+  for(let i=0;i<6;i++){
+    const d=document.getElementById(`bdie-${i}`);
+    if(d&&!state.blueDice[i].rolled)d.onclick=()=>doPeek(d,i);
+  }
+}
+
+async function doPeek(el,idx){
+  if(!state.peeking||isHumanBlocked())return;
+  state.peeking=false;
+  const val=rollDie();
+  state.blueDice[idx].peekVal=val;
+  el.classList.remove('unrolled');el.classList.add('peeked');
+  el.innerHTML=faceHTML(val);
+  el.onclick=()=>doBlueRollKnown(el,idx,val);
+  document.getElementById('status-msg').textContent=`👀 Psst — that one's a ${val}. Your secret!`;
+  refreshPowers();
+  for(let i=0;i<6;i++){
+    const d=document.getElementById(`bdie-${i}`);
+    if(d&&!state.blueDice[i].rolled&&i!==idx)d.onclick=()=>doBlueRoll(d,i);
+  }
+}
+
+async function doBlueRollKnown(el,idx,knownVal, bypassBlock=false){
+  if(state.blueDice[idx].rolled||state.blueRolled>=state.allowed)return;
+  if(!bypassBlock&&isHumanBlocked())return;
+  el.onclick=null;el.classList.remove('selectable','peeked');
+  state.blueDice[idx]={val:knownVal,rolled:true};state.blueRolled++;
+  await new Promise(r=>animateDie(el,knownVal,r));el.classList.add('used');
+  maybeTrash(state.activePlayer,knownVal);
+  document.getElementById('status-msg').textContent=`${state.blueRolled} of ${state.allowed} rolled`;
+  refreshPowers();
+  if(state.blueRolled>=state.allowed){await sleep(300);await scrambleTimerPhase();finishTurn();}
+}
+
+async function useJinx(p, internal=false){
+  const opp=1-p;
+  if(state.activePlayer!==opp||state.turnPhase!=='jinxTimer'||!state.pw[p].jinx)return;
+  if(state.solo&&isDemon(p)&&!internal)return; // human can't click demon's jinx
+  state.pw[p].jinx=false;
+  state.turnPhase='jinxing'; // cancel the timer loop
+  hideTimer();setGlow([`pw-jinx-${p}`],false);
+  sndJinx();
+  await showOverlay(`🧿 JINX! ${state.names[p]} forces ${state.names[opp]} to reroll!`,3000,'jinx-skin');
+  // Put master die back — jinxed player must click it
+  state.turnPhase='waitMaster';
+  const jinxedName=state.names[state.activePlayer];
+  document.getElementById('arena-label').textContent=`${jinxedName}, click the red dice — it's been jinxed! 🧿`;
+  document.getElementById('status-msg').textContent=`${jinxedName}, click the red dice — it's been jinxed! 🧿`;
+  renderMasterDie();refreshPowers();
+  if(isDemon(state.activePlayer))setTimeout(()=>demonTakeTurn(),700);
+}
+
+async function useScramble(p){
+  const opp=1-p;
+  if(state.activePlayer!==opp||state.turnPhase!=='scrambleTimer'||!state.pw[p].scramble)return;
+  state.pw[p].scramble=false;
+  state.turnPhase='done';
+  hideTimer();setGlow([`pw-scramble-${p}`],false);
+  // Demon gets angry if human scrambles it
+  if(state.solo&&isDemon(opp)) setTimeout(()=>demonSay(rnd(DEMON_ANGRY)),200);
+  state.scrambleAnimating=doScrambleAnimation(p,opp);
+}
+
+async function doScrambleAnimation(p, opp){
+  const scoreBefore=state.blueDice.filter(d=>d.rolled).reduce((s,d)=>s+d.val,0);
+  await showOverlay(`SCRAMBLE! ${state.names[p]} scrambles ${state.names[opp]}'s dice!`,2600,'scramble-skin');
+  document.getElementById('status-msg').textContent='Scrambling...';
+  for(let i=0;i<6;i++){
+    if(!state.blueDice[i]||!state.blueDice[i].rolled) continue;
+    const el=document.getElementById(`bdie-${i}`);
+    if(!el) continue;
+    el.classList.remove('used');
+    el.style.opacity='1';
+    const nv=rollDie();
+    sndScramble();
+    await new Promise(res=>{
+      let n=0;
+      const iv=setInterval(()=>{
+        el.innerHTML=faceHTML(rollDie());
+        n++;
+        if(n>=15){clearInterval(iv);el.innerHTML=faceHTML(nv);res();}
+      },80);
+    });
+    state.blueDice[i].val=nv;
+    await sleep(350);
+  }
+  const scoreAfter=state.blueDice.filter(d=>d.rolled).reduce((s,d)=>s+d.val,0);
+  const diff=scoreAfter-scoreBefore;
+  let resultMsg, taunt;
+  if(diff===0){
+    resultMsg=`${scoreBefore} → ${scoreAfter}. No change.`;
+    taunt=`Lucky break, ${state.names[opp]}.`;
+  } else if(diff>0){
+    resultMsg=`${scoreBefore} → ${scoreAfter}. Up by ${diff}.`;
+    taunt=`The scramble backfired, ${state.names[p]}. That hurt you more than ${state.names[opp]}.`;
+  } else {
+    resultMsg=`${scoreBefore} → ${scoreAfter}. Down by ${Math.abs(diff)}.`;
+    taunt=`${state.names[opp]} watches ${Math.abs(diff)} points vanish into thin air.`;
+  }
+  await showOverlay(
+    `<span style="font-size:22px;">Scramble result</span><br><span style="font-size:28px;font-weight:500;">${resultMsg}</span><br><span style="font-size:15px;opacity:0.85;font-style:italic;">${taunt}</span>`,
+    4700,'scramble-skin'
+  );
+}
+
+function startSoloSetup(){
+  document.getElementById('solo-setup').style.display='block';
+  document.getElementById('p2-name-input').parentElement.style.display='none';
+  document.querySelector('.start-btn').style.display='none';
+}
+
+function startSolo(){
+  const n1=document.getElementById('solo-name-input').value.trim()||'Player 1';
+  document.getElementById('setup-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  initGame(n1,'Dice Demon',true);
+}
+
+function startSetup(){
+  const n1=document.getElementById('p1-name-input').value.trim()||'Player 1';
+  const n2=document.getElementById('p2-name-input').value.trim()||'Player 2';
+  document.getElementById('setup-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  initGame(n1,n2,false);
+}
+
+async function initGame(n1,n2,soloMode=false){
+  state={names:[n1,n2],totals:[0,0],rounds:[[],[]],round:1,phase:'startRoll',startRollResults:[null,null],startRollPlayer:0,activePlayer:0,masterVal:0,blueDice:[],blueRolled:0,allowed:0,turnPhase:'',peeking:false,pw:null,solo:soloMode,demonIdx:soloMode?1:null,scrambleAnimating:null,rerollResolve:null,firstPlayer:0};
+  document.getElementById('name-0').textContent=n1;document.getElementById('name-1').textContent=n2;
+  document.getElementById('total-0').textContent='0';document.getElementById('total-1').textContent='0';
+  document.getElementById('history-0').innerHTML='';document.getElementById('history-1').innerHTML='';
+  document.getElementById('play-again-btn').style.display='none';
+  document.getElementById('col-0').classList.remove('active-turn');document.getElementById('col-1').classList.remove('active-turn');
+  document.getElementById('round-banner').textContent='';
+  if(soloMode){
+    await showOverlay(`Dice Demon takes pity on you.<br><span style="font-size:18px;">Prepare to suffer.</span>`,3400,'scramble-skin');
+  }
+  initPowers();beginStartRoll();
+}
+
+// ── DICE DEMON AI ─────────────────────────────────────────────
+const DEMON_NERVOUS=['Oh nooo!','Grrr! Don\'t get comfortable.','Lucky... for now.'];
+const DEMON_TAUNT=['What a loser.','Tragic.','Is that truly the best you can do?'];
+const DEMON_ANGRY=['You insignificant little—','HOW DARE YOU.'];
+const DEMON_SMUG=['Can\'t beat me.','I\'m the best.'];
+
+function demonSay(msg){
+  const col=document.getElementById(`col-${state.demonIdx}`);
+  const old=col.querySelector('.trash-bubble');if(old)old.remove();
+  const b=document.createElement('div');b.className='trash-bubble';b.textContent=msg;
+  col.appendChild(b);
+  setTimeout(()=>b.remove(),3200);
+}
+
+function isDemon(p){return state.solo&&p===state.demonIdx;}
+function isHuman(p){return state.solo&&p!==state.demonIdx;}
+function humanIdx(){return state.solo?0:null;}
+
+async function demonTakeTurn(){
+  await sleep(1400);
+  document.getElementById('arena-label').textContent='Dice Demon is rolling...';
+  const masterEl=document.getElementById('master-die-el');
+  if(!masterEl)return;
+  masterEl.onclick=null;
+  await doMasterRoll(masterEl, true);
+}
+
+async function demonChooseBlue(){
+  const di=state.demonIdx;
+  const hi=humanIdx();
+  const isLastRound=state.round===TOTAL_ROUNDS;
+  const isLosing=state.totals[di]<state.totals[hi];
+  const shouldUseGoggles=state.pw[di].goggles&&(isLastRound||(isLosing&&state.round>=2));
+
+  document.getElementById('arena-label').textContent='Dice Demon is choosing...';
+
+  if(shouldUseGoggles){
+    await sleep(1200);
+    demonSay('Let me see what we have here...');
+    await useGoggles(di);
+    await sleep(800);
+  }
+
+  while(state.blueRolled<state.allowed){
+    await sleep(800); // pause before picking next die
+    const unrolled=[];
+    for(let i=0;i<6;i++){if(!state.blueDice[i].rolled)unrolled.push(i);}
+    if(unrolled.length===0)break;
+    let pick=unrolled[Math.floor(Math.random()*unrolled.length)];
+    for(const idx of unrolled){
+      if(state.blueDice[idx].peekVal!==undefined){
+        pick=state.blueDice[idx].peekVal>=4?idx:unrolled.find(i=>i!==idx)??idx;
+        break;
+      }
+    }
+    const el=document.getElementById(`bdie-${pick}`);
+    if(el){
+      if(state.blueDice[pick].peekVal!==undefined){
+        await doBlueRollKnown(el,pick,state.blueDice[pick].peekVal, true);
+      } else {
+        await doBlueRoll(el,pick, true);
+      }
+      await sleep(1200); // pause AFTER die lands so player can read the result
+    }
+  }
+  await sleep(600); // final pause after all dice rolled before game moves on
+}
+
+async function demonConsiderPowers(){
+  const di=state.demonIdx;
+  if(state.pw[di].jinx&&state.masterVal>=5&&state.turnPhase==='jinxTimer'){
+    await sleep(900);
+    demonSay(rnd(DEMON_NERVOUS)+' Not so fast.');
+    await sleep(600);
+    await useJinx(di, true);
+  }
+}
+
+async function demonConsiderScramble(){
+  const di=state.demonIdx;
+  if(!state.pw[di].scramble)return;
+  if(state.turnPhase!=='scrambleTimer')return;
+  const rolledDice=state.blueDice.filter(d=>d.rolled);
+  const ri=state.round-1;
+  const demonRoundScore=state.rounds[di][ri]?.score??null;
+  let shouldScramble=false;
+  if(demonRoundScore!==null){
+    // Demon went first — scramble if human's total beats demon's round score
+    const humanScore=rolledDice.reduce((s,d)=>s+d.val,0);
+    shouldScramble=humanScore>demonRoundScore;
+  } else {
+    // Human went first — scramble only if more than half the rolled dice are 4, 5 or 6
+    const strongDice=rolledDice.filter(d=>d.val>=4).length;
+    shouldScramble=strongDice>rolledDice.length/2;
+  }
+  if(shouldScramble){
+    await sleep(900);
+    demonSay('I think not.');
+    await sleep(600);
+    await useScramble(di);
+  }
+}
+
+async function demonConsiderReroll(){
+  const di=state.demonIdx;
+  if(!state.pw[di].reroll)return;
+  if(state.turnPhase!=='rerollTimer')return;
+  if(state.masterVal<=2){
+    await sleep(800);
+    demonSay('Unacceptable.');
+    await sleep(600);
+    await useReroll(di, true);
+  }
+}
+
+function beginStartRoll(){
+  state.startRollPlayer=0;state.startRollResults=[null,null];
+  document.getElementById('arena-label').textContent=`${state.names[0]}, click the green dice to roll for first move!`;
+  renderStartDie();
+}
+
+function renderStartDie(){
+  const a=document.getElementById('arena-dice');
+  const d=makeUnrolledDie('die-green');
+  a.innerHTML='';a.appendChild(d);
+  document.getElementById('status-msg').textContent='';
+  if(state.solo&&state.startRollPlayer===state.demonIdx){
+    // Demon's turn — auto-roll, no onclick for human
+    document.getElementById('arena-label').textContent='Dice Demon is rolling for first move...';
+    setTimeout(()=>doStartRoll(d),1200);
+  } else {
+    // Human's turn — enable click
+    d.onclick=()=>doStartRoll(d);
+  }
+}
+
+async function doStartRoll(el){
+  el.onclick=null;sndStart();const val=rollDie();state.startRollResults[state.startRollPlayer]=val;
+  await new Promise(r=>animateDie(el,val,r));
+  const p=state.startRollPlayer;document.getElementById('status-msg').textContent=`${state.names[p]} rolled a ${val}`;
+  await sleep(700);
+  if(p===0){
+    state.startRollPlayer=1;
+    document.getElementById('arena-label').textContent=`${state.names[1]}, click the green dice to roll!`;
+    renderStartDie();
+  } else {
+    const[r0,r1]=state.startRollResults;
+    if(r0===r1){
+      sndTie();
+      await showOverlay("It's a tie! Roll again!",2500);
+      state.startRollPlayer=0;state.startRollResults=[null,null];
+      document.getElementById('arena-label').textContent=`${state.names[0]}, roll again!`;
+      renderStartDie();
+    } else {
+      const w=r0>r1?0:1;
+      state.activePlayer=w;
+      state.firstPlayer=w;
+      sndRoundWin();
+      await showOverlay(`${state.names[w]} wins the Glorious Dice-Off!<br><span style="font-size:20px;">Let the Dice-Scheiss begin!</span>`,3800);
+      state.phase='game';beginRound();
+    }
+  }
+}
+
+async function beginRound(){
+  state.activePlayer=state.firstPlayer;
+  document.getElementById('round-banner').textContent=`Round ${state.round}`;
+  await sleep(300);startPlayerTurn();
+}
+
+function startPlayerTurn(){
+  state.masterVal=0;state.blueRolled=0;state.blueDice=[];state.peeking=false;state.turnPhase='waitMaster';
+  const ap=state.activePlayer;
+  document.getElementById('col-0').classList.toggle('active-turn',ap===0);
+  document.getElementById('col-1').classList.toggle('active-turn',ap===1);
+  document.getElementById('arena-label').textContent=isDemon(ap)?'Dice Demon is thinking...':`${state.names[ap]}, click the red master dice!`;
+  renderMasterDie();refreshPowers();
+  if(isDemon(ap))setTimeout(()=>demonTakeTurn(),600);
+}
+
+function renderMasterDie(){
+  const a=document.getElementById('arena-dice');
+  const d=makeUnrolledDie('die-red');d.id='master-die-el';
+  d.onclick=()=>doMasterRoll(d);a.innerHTML='';a.appendChild(d);
+  document.getElementById('status-msg').textContent='';
+}
+
+// Returns true when human should not be able to interact (demon's turn)
+function isHumanBlocked(){
+  return state.solo && isDemon(state.activePlayer);
+}
+
+async function doMasterRoll(el, bypassBlock=false){
+  if(!bypassBlock && isHumanBlocked())return;
+  el.onclick=null;state.turnPhase='drumroll';
+  el.classList.add('drumrolling');el.classList.remove('unrolled');el.innerHTML='?';
+  document.getElementById('status-msg').innerHTML='<span class="drumroll-label">🥁 Drumroll...</span>';
+  sndDrumroll();await sleep(1850);
+  el.classList.remove('drumrolling');
+  const val=rollDie();state.masterVal=val;state.allowed=val;
+  await new Promise(r=>animateDie(el,val,r));sndCoin();
+  // Demon reactions to human's master roll
+  if(state.solo&&isHuman(state.activePlayer)&&val>=4) setTimeout(()=>demonSay(rnd(DEMON_NERVOUS)),400);
+  if(state.solo&&isDemon(state.activePlayer)&&val>=5) setTimeout(()=>demonSay(rnd(DEMON_SMUG)),400);
+  document.getElementById('status-msg').textContent=`Rolled a ${val} — pick ${val} blue dice to roll!`;
+  await rerollTimerPhase();
+}
+
+// ── TIMER VISUAL ─────────────────────────────────────────────
+function showTimer(label){
+  const slot=document.getElementById('timer-slot');
+  if(!slot)return;
+  slot.innerHTML=`<div class="timer-box"><div class="timer-label">${label}</div><div style="display:flex;align-items:center;gap:8px;"><div class="timer-track"><div class="timer-fill" id="t-fill"></div></div><div class="timer-num" id="t-num">5</div></div></div>`;
+}
+function hideTimer(){
+  const slot=document.getElementById('timer-slot');if(slot)slot.innerHTML='';
+}
+function updateTimer(frac){
+  const fill=document.getElementById('t-fill');const num=document.getElementById('t-num');
+  if(fill){fill.style.width=(frac*100)+'%';fill.style.background=frac>0.5?'#185FA5':frac>0.25?'#E24B4A':'#cc4400';}
+  if(num){num.textContent=Math.ceil(frac*5)||0;num.style.color=frac>0.5?'#185FA5':frac>0.25?'#E24B4A':'#cc4400';}
+}
+function setGlow(ids,on){ids.forEach(id=>{const el=document.getElementById(id);if(el){if(on&&!el.classList.contains('used-power'))el.classList.add('glowing');else el.classList.remove('glowing');}});}
+
+// Core timer: shows bar + countdown, resolves after 5s or when phase changes
+function runTimerFor(phase, glowIds){
+  return new Promise(resolve=>{
+    showTimer('⚡ Power window');
+    updateTimer(1);
+    setGlow(glowIds,true);
+    let elapsed=0;
+    const iv=setInterval(()=>{
+      elapsed+=80;
+      const frac=Math.max(0,1-elapsed/5000);
+      updateTimer(frac);
+      if(state.turnPhase!==phase||elapsed>=5000){
+        clearInterval(iv);
+        setGlow(glowIds,false);
+        hideTimer();
+        resolve();
+      }
+    },80);
+  });
+}
+
+// Reroll window — active player only
+async function rerollTimerPhase(){
+  const ap=state.activePlayer;
+  if(!state.pw[ap].reroll){await jinxTimerPhase();return;}
+  state.turnPhase='rerollTimer';
+  document.getElementById('arena-label').textContent=isDemon(ap)?'Dice Demon considering reroll...':`${state.names[ap]}, use Golden Reroll?`;
+  refreshPowers();
+  if(isDemon(ap)){await sleep(800);await demonConsiderReroll();}
+  await runTimerFor('rerollTimer',[`pw-reroll-${ap}`]);
+  // Only proceed to jinx if reroll was NOT used (phase would be 'rerolling' if used)
+  // useReroll handles the jinxTimerPhase call itself after the human clicks
+  if(state.turnPhase!=='rerolling'){await jinxTimerPhase();}
+}
+
+async function jinxTimerPhase(){
+  const opp=1-state.activePlayer;
+  const ap=state.activePlayer;
+  if(!state.pw[opp].jinx){
+    if(state.turnPhase!=='waitMaster'){
+      state.turnPhase='rollBlue';refreshPowers();await sleep(600);renderBlueDice();
+      if(isDemon(ap))await demonChooseBlue();
+    }
+    return;
+  }
+  state.turnPhase='jinxTimer';
+  document.getElementById('arena-label').textContent=isDemon(opp)?'Dice Demon considering Jinx...':`${state.names[opp]}, use the Jinx?`;
+  refreshPowers();
+  if(isDemon(opp)){await sleep(700);await demonConsiderPowers();}
+  await runTimerFor('jinxTimer',[`pw-jinx-${opp}`]);
+  if(state.turnPhase==='waitMaster')return;
+  state.turnPhase='rollBlue';refreshPowers();await sleep(600);renderBlueDice();
+  if(isDemon(ap))await demonChooseBlue();
+}
+
+async function scrambleTimerPhase(){
+  const opp=1-state.activePlayer;
+  if(!state.pw[opp].scramble)return;
+  state.turnPhase='scrambleTimer';
+  document.getElementById('arena-label').textContent=isDemon(opp)?'Dice Demon considering Scramble...':`${state.names[opp]}, use the Scramble?`;
+  refreshPowers();
+  if(isDemon(opp)){await sleep(700);await demonConsiderScramble();}
+  await runTimerFor('scrambleTimer',[`pw-scramble-${opp}`]);
+  if(state.scrambleAnimating){await state.scrambleAnimating;state.scrambleAnimating=null;}
+  state.turnPhase='done';
+}
+
+function renderBlueDice(){
+  const ap=state.activePlayer;
+  document.getElementById('arena-label').textContent=isDemon(ap)?'Dice Demon is choosing blue dice...':`${state.names[ap]}, pick your blue dice!`;
+  const a=document.getElementById('arena-dice');const row=document.createElement('div');row.className='blue-dice-row';
+  for(let i=0;i<6;i++){
+    const d=makeUnrolledDie('die-blue',false);d.classList.add('selectable');
+    d.style.cssText='width:64px;height:64px;font-size:26px;border-radius:12px;';
+    d.id=`bdie-${i}`;const idx=i;d.onclick=()=>doBlueRoll(d,idx);row.appendChild(d);
+    state.blueDice[i]={val:0,rolled:false};
+  }
+  a.innerHTML='';a.appendChild(row);refreshPowers();
+  // Glow goggles for the human player if still available
+  if(!isDemon(ap)&&state.pw[ap].goggles){
+    setGlow([`pw-goggles-${ap}`],true);
+  }
+}
+
+async function doBlueRoll(el,idx, bypassBlock=false){
+  if(state.blueDice[idx].rolled||state.blueRolled>=state.allowed)return;
+  if(!bypassBlock&&isHumanBlocked())return;
+  el.onclick=null;el.classList.remove('selectable','peeked');const val=rollDie();
+  state.blueDice[idx]={val,rolled:true};state.blueRolled++;
+  await new Promise(r=>animateDie(el,val,r));el.classList.add('used');
+  // Demon taunts human on low rolls
+  if(state.solo&&isHuman(state.activePlayer)&&val<=2) setTimeout(()=>demonSay(rnd(DEMON_TAUNT)),300);
+  document.getElementById('status-msg').textContent=`${state.blueRolled} of ${state.allowed} rolled`;
+  refreshPowers();
+  // Keep goggles glowing throughout blue selection if still available
+  const _ap=state.activePlayer;
+  if(!isDemon(_ap)&&state.pw[_ap].goggles&&!state.peeking) setGlow([`pw-goggles-${_ap}`],true);
+  if(state.blueRolled>=state.allowed){await sleep(300);await scrambleTimerPhase();finishTurn();}
+}
+
+async function finishTurn(){
+  state.turnPhase='done';refreshPowers();
+  const ap=state.activePlayer;const sc=state.blueDice.filter(d=>d.rolled).reduce((s,d)=>s+d.val,0);
+  const ri=state.round-1;const prev=state.totals[ap];state.totals[ap]+=sc;
+  if(!state.rounds[ap][ri])state.rounds[ap][ri]={master:state.masterVal,dice:state.blueDice.filter(d=>d.rolled).map(d=>d.val),score:sc};
+  document.getElementById('arena-dice').innerHTML='';document.getElementById('status-msg').textContent='';
+  updateRoundHistory(ap);await animateScoreCount(`total-${ap}`,prev,state.totals[ap]);
+  if(!state.rounds[0][ri]||!state.rounds[1][ri]){state.activePlayer=1-ap;await sleep(800);startPlayerTurn();}
+  else{
+    await announceRoundWinner(state.round);
+    if(state.round>=TOTAL_ROUNDS){await sleep(600);endGame();return;}
+    state.round++;fadeOldRounds();await sleep(600);beginRound();
+  }
+}
+
+function updateRoundHistory(p){
+  const h=document.getElementById(`history-${p}`);h.innerHTML='';
+  state.rounds[p].forEach((rd,r)=>{
+    if(!rd)return;const row=document.createElement('div');row.className='round-row';row.id=`rrow-${p}-${r}`;
+    let html=`<span class="rd-label">Round ${r+1}:</span><span class="die die-red small" style="display:inline-flex;">${faceHTML(rd.master)}</span>`;
+    rd.dice.forEach(v=>{html+=`<span class="die die-blue small" style="display:inline-flex;">${faceHTML(v)}</span>`;});
+    html+=`<span style="margin-left:4px;font-weight:500;">= ${rd.score}</span>`;
+    row.innerHTML=html;h.appendChild(row);
+  });
+}
+
+function fadeOldRounds(){for(let p=0;p<2;p++)for(let r=0;r<state.round-1;r++){const el=document.getElementById(`rrow-${p}-${r}`);if(el)el.classList.add('faded');}}
+
+async function announceRoundWinner(rn){
+  const s0=state.rounds[0][rn-1]?.score||0,s1=state.rounds[1][rn-1]?.score||0;
+  if(s0===s1){sndDraw();await showOverlay(`Round ${rn} is a draw! Both scored ${s0} &#129300;`,3000);}
+  else{const w=s0>s1?0:1;sndRoundWin();await showOverlay((ROUND_TAUNTS[rn-1]||((n)=>`${n} wins Round ${rn}!`))(state.names[w]),3000);}
+}
+
+async function endGame(){
+  const[s0,s1]=state.totals;
+  document.getElementById('col-0').classList.remove('active-turn');
+  document.getElementById('col-1').classList.remove('active-turn');
+  state.turnPhase='done';refreshPowers();
+  let winner=null,msg;
+  if(s0===s1){
+    sndDraw();
+    msg=`It's a DRAW! ${s0} — ${s1}<br><span style="font-size:18px;">The Dice-Scheiss ends in total chaos!</span>`;
+  } else {
+    const w=s0>s1?0:1;const l=1-w;
+    winner=state.names[w];const loser=state.names[l];const diff=Math.abs(s0-s1);
+    sndFinalWin();
+    const insult=rnd(INSULTS)(winner,loser,diff);
+    msg=`${winner} is the ultimate and supreme winner of the Dice-Scheiss Supergame!<br><span style="font-size:16px;opacity:0.88;">${state.totals[w]} vs ${state.totals[l]}</span><br><span style="font-size:13px;margin-top:8px;display:block;opacity:0.75;font-style:italic;">${insult}</span>`;
+  }
+  await showOverlay(msg,6500,'fire');
+  document.getElementById('play-again-btn').style.display='block';
+  leaderboard.push({winner:winner||'Draw',score:Math.max(s0,s1),p0:state.names[0],s0,p1:state.names[1],s1,date:new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'})});
+  leaderboard.sort((a,b)=>b.score-a.score);
+  persistLeaderboard();
+}
+
+function renderLeaderboard(){
+  const el=document.getElementById('lb-content');
+  if(!leaderboard.length){el.innerHTML='<p class="lb-empty">No games played yet. Win something first!</p>';return;}
+  const medals=['&#127947;','&#129352;','&#129353;'];
+  let html=`<table class="lb-table"><thead><tr><th>#</th><th>Winner</th><th>Score</th><th>Players</th><th>Date</th></tr></thead><tbody>`;
+  leaderboard.forEach((g,i)=>{html+=`<tr><td>${medals[i]||'#'+(i+1)}</td><td style="font-weight:500;">${g.winner}</td><td>${g.score}</td><td style="color:#888;font-size:12px;">${g.p0} ${g.s0} — ${g.p1} ${g.s1}</td><td style="color:#888;font-size:12px;">${g.date}</td></tr>`;});
+  html+=`</tbody></table>`;el.innerHTML=html;
+}
+
+function resetGame(){
+  document.getElementById('game-screen').style.display='none';
+  document.getElementById('setup-screen').style.display='block';
+  document.getElementById('solo-setup').style.display='none';
+  const p2wrap=document.getElementById('p2-name-input').parentElement;if(p2wrap)p2wrap.style.display='';
+  document.querySelectorAll('.start-btn').forEach(b=>b.style.display='');
+  document.getElementById('arena-dice').innerHTML='';
+  hideTimer();
+  document.getElementById('arena-label').textContent='Click the dice to roll';
+  document.getElementById('status-msg').textContent='';
+  document.getElementById('round-banner').textContent='';
+}
+
+loadLeaderboard();renderLeaderboard();
+</script>
+</body>
+</html>
